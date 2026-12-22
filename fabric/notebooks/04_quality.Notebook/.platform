@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "04_quality",
+    "description": "Quality gate: rules and reconciliation for one checkpoint."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "a89c5ac7-d941-4825-ad18-d50bdb3410bb"
+  }
+}

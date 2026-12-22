@@ -14,3 +14,6 @@ reports/
 spark-warehouse/
 metastore_db/
 derby.log
+
+# The wheel deploy/publish_fabric.py stages in the Environment item
+fabric/warranty_lakehouse.Environment/Libraries/

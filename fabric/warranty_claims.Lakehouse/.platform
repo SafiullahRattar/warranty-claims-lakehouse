@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Lakehouse",
+    "displayName": "warranty_claims",
+    "description": "Bronze, Silver, Gold and ops tables of the warranty claims lakehouse."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "076c375d-d8b6-4e36-8ead-751d90597bc4"
+  }
+}

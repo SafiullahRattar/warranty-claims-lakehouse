@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Environment",
+    "displayName": "warranty_lakehouse",
+    "description": "Fabric Runtime 2.0 with the warranty_lakehouse wheel."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "761c6bf7-be9a-459b-beff-0c1f44d570aa"
+  }
+}

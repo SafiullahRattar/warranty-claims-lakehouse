@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "02_silver",
+    "description": "Conforms new Bronze rows and merges them into the Silver tables."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "16558836-a90a-4f7d-9bbd-01cc29032dae"
+  }
+}

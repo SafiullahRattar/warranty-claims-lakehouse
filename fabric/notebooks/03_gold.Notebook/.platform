@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "03_gold",
+    "description": "Builds the Gold star schema from Silver."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9e1bb067-a1f7-44a2-a83a-52a8f29c4030"
+  }
+}

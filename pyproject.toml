@@ -19,6 +19,8 @@ warranty-lakehouse = "warranty_lakehouse.cli:main"
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "ruff==0.17.8"]
+# Only the deployment stages of azure-pipelines.yml install this group.
+deploy = ["fabric-cicd==1.6.0"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
