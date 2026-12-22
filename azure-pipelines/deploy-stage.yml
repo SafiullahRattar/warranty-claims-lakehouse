@@ -1,0 +1,51 @@
+# One deployment stage: publish the wheel built by the build stage, and the Fabric items in
+# fabric/, to the workspace of one environment.
+#
+# The stage runs only for main, never for a pull request. Its deployment job targets an Azure
+# DevOps environment, so the approvals and checks configured on that environment gate it.
+
+parameters:
+  - name: stage
+    type: string
+    values: [dev, test, prod]
+  - name: dependsOn
+    type: string
+
+stages:
+  - stage: ${{ parameters.stage }}
+    displayName: Deploy to ${{ parameters.stage }}
+    dependsOn: ${{ parameters.dependsOn }}
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      # Provides fabricWorkspaceId.
+      - group: warranty-lakehouse-${{ parameters.stage }}
+    jobs:
+      - deployment: publish
+        displayName: Publish to the ${{ parameters.stage }} workspace
+        environment: warranty-lakehouse-${{ parameters.stage }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: wheel
+                  displayName: Download the wheel built by this run
+                - task: UsePythonVersion@0
+                  displayName: Use Python $(pythonVersion)
+                  inputs:
+                    versionSpec: $(pythonVersion)
+                - script: |
+                    python -m pip install uv==$(uvVersion)
+                    uv sync --locked --only-group deploy
+                  displayName: Install fabric-cicd from the lock file
+                - task: AzureCLI@2
+                  displayName: Publish the Lakehouse, Environment and notebooks
+                  inputs:
+                    azureSubscription: fabric-${{ parameters.stage }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      uv run --no-sync python deploy/publish_fabric.py \
+                        --workspace-id "$(fabricWorkspaceId)" \
+                        --wheel "$(Pipeline.Workspace)"/wheel/*.whl

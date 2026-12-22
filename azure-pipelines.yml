@@ -1,0 +1,111 @@
+# Azure DevOps pipeline: build once, then promote the same wheel and Fabric items through the
+# dev, test and prod workspaces.
+#
+# One-time setup in the Azure DevOps project (see the README, "Azure DevOps CI/CD"):
+#   Environments         warranty-lakehouse-dev, warranty-lakehouse-test, warranty-lakehouse-prod.
+#                        Add an Approvals check to test and prod: a stage waits there until an
+#                        approver lets it through.
+#   Service connections  fabric-dev, fabric-test, fabric-prod (Azure Resource Manager, workload
+#                        identity federation). Each identity is a Contributor of its workspace.
+#   Variable groups      warranty-lakehouse-dev, -test and -prod, each with fabricWorkspaceId.
+#
+# Pull requests into main run the Build stage only. For a repository hosted in Azure Repos, turn
+# that on with a build validation branch policy on main; the pr trigger below applies to
+# repositories hosted on GitHub.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  # Fabric Runtime 2.0 runs Python 3.13 and Java 21.
+  pythonVersion: "3.13"
+  javaVersion: "21"
+  uvVersion: "0.13.7"
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: build
+    displayName: Lint, test and build
+    jobs:
+      - job: package
+        displayName: Lint, unit tests and wheel
+        steps:
+          - task: UsePythonVersion@0
+            displayName: Use Python $(pythonVersion)
+            inputs:
+              versionSpec: $(pythonVersion)
+          - script: python -m pip install uv==$(uvVersion)
+            displayName: Install uv
+          - script: uv sync --locked
+            displayName: Install the locked dependencies
+          - script: |
+              uv run ruff check .
+              uv run ruff format --check .
+            displayName: Lint
+          - script: uv run pytest tests/unit --junitxml=$(Build.ArtifactStagingDirectory)/unit-tests.xml
+            displayName: Unit tests
+          - task: PublishTestResults@2
+            displayName: Publish the unit test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: $(Build.ArtifactStagingDirectory)/unit-tests.xml
+              testRunTitle: Unit tests
+          - script: uv build --wheel --out-dir $(Build.ArtifactStagingDirectory)/wheel
+            displayName: Build the wheel
+          - publish: $(Build.ArtifactStagingDirectory)/wheel
+            artifact: wheel
+            displayName: Publish the wheel
+
+      - job: spark
+        displayName: Spark and Delta Lake tests
+        steps:
+          - task: UsePythonVersion@0
+            displayName: Use Python $(pythonVersion)
+            inputs:
+              versionSpec: $(pythonVersion)
+          - task: JavaToolInstaller@0
+            displayName: Use Java $(javaVersion)
+            inputs:
+              versionSpec: $(javaVersion)
+              jdkArchitectureOption: x64
+              jdkSourceOption: PreInstalled
+          - script: python -m pip install uv==$(uvVersion)
+            displayName: Install uv
+          - script: uv sync --locked --extra spark
+            displayName: Install the locked dependencies with PySpark and Delta Lake
+          - script: uv run --extra spark pytest tests/spark -m spark --junitxml=$(Build.ArtifactStagingDirectory)/spark-tests.xml
+            displayName: Spark tests, including the three day pipeline
+            env:
+              REQUIRE_SPARK: "1"
+          - task: PublishTestResults@2
+            displayName: Publish the Spark test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: $(Build.ArtifactStagingDirectory)/spark-tests.xml
+              testRunTitle: Spark tests
+
+  - template: azure-pipelines/deploy-stage.yml
+    parameters:
+      stage: dev
+      dependsOn: build
+
+  - template: azure-pipelines/deploy-stage.yml
+    parameters:
+      stage: test
+      dependsOn: dev
+
+  - template: azure-pipelines/deploy-stage.yml
+    parameters:
+      stage: prod
+      dependsOn: test
