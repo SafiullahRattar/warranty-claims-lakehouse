@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Fabric Runtime 2.0 runs Python 3.13 and Java 21; CI uses the same.
+  UV_PYTHON: "3.13"
+  JAVA_VERSION: "21"
+
+jobs:
+  lint-and-unit:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - name: Unit tests (generator, rules, specs, report)
+        run: uv run pytest tests/unit
+      - name: Build the wheel
+        run: uv build --wheel
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel
+          path: dist/*.whl
+
+  spark:
+    name: Spark and Delta Lake tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Cache the Delta and JDBC jars
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.ivy2
+            ~/.ivy2.5.2
+            ~/.m2
+          key: spark-jars-${{ hashFiles('src/warranty_lakehouse/packages.py') }}
+      - run: uv sync --locked --extra spark
+      - name: Spark tests, including the three day pipeline on file sources
+        run: uv run --extra spark pytest tests/spark -m spark
+        env:
+          REQUIRE_SPARK: "1"
+
+  end-to-end:
+    name: End to end on SQL Server
+    runs-on: ubuntu-latest
+    env:
+      CLAIMS_DB_URL: jdbc:sqlserver://localhost:1433;databaseName=warranty_claims;encrypt=true;trustServerCertificate=true
+      CLAIMS_DB_USER: sa
+      # Throwaway password for the SQL Server container that lives only for this job. Not a secret.
+      CLAIMS_DB_PASSWORD: CiOnly_Throwaway_Passw0rd
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          # Same throwaway value as CLAIMS_DB_PASSWORD above.
+          MSSQL_SA_PASSWORD: CiOnly_Throwaway_Passw0rd
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P CiOnly_Throwaway_Passw0rd -Q 'SELECT 1' -b"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 20s
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Cache the Delta and JDBC jars
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.ivy2
+            ~/.ivy2.5.2
+            ~/.m2
+          key: spark-jars-${{ hashFiles('src/warranty_lakehouse/packages.py') }}
+      - run: uv sync --locked --extra spark
+      - name: Full load, incremental load and a gated bad load, reading SQL Server over JDBC
+        run: uv run --extra spark bash scripts/e2e.sh jdbc
+        env:
+          SQLSERVER_CONTAINER: ${{ job.services.sqlserver.id }}
+      - name: Add the quality reports to the job summary
+        if: always()
+        run: cat reports/*.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the quality reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-reports
+          path: reports/
+          if-no-files-found: error
