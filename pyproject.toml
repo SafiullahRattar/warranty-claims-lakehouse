@@ -1,0 +1,44 @@
+[project]
+name = "warranty-claims-lakehouse"
+version = "0.1.0"
+description = "Medallion lakehouse for home warranty claims in PySpark and Delta Lake, packaged for Microsoft Fabric."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Safiullah Rattar" }]
+requires-python = ">=3.12"
+# No hard dependencies: Microsoft Fabric supplies PySpark and Delta Lake in its runtime.
+dependencies = []
+
+[project.optional-dependencies]
+# Matches Fabric Runtime 2.0 (Apache Spark 4.1, Delta Lake 4.2). Used by CI and local Spark runs.
+spark = ["pyspark==4.1.1", "delta-spark==4.2.0"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/warranty_lakehouse"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# Fabric notebook sources keep the cell layout Fabric writes; they are not linted as modules.
+extend-exclude = ["fabric"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Spark test modules skip themselves before importing code that needs PySpark.
+"tests/spark/*.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["spark: needs Java, PySpark and Delta Lake (skipped locally when they are missing)"]

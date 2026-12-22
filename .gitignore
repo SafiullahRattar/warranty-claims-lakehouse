@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Generated data, lakehouse tables and reports
+data/
+reports/
+spark-warehouse/
+metastore_db/
+derby.log
