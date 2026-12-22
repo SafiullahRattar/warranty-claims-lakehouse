@@ -1,0 +1,115 @@
+// Measures for the Warranty Claims semantic model over the Gold star schema.
+//
+// How to use: open the semantic model, open DAX query view, paste this file and run it. The
+// EVALUATE at the bottom returns payout by builder as a check. Then choose "Update model with
+// changes" above the DEFINE block to add every measure to the model.
+//
+// Relationships these measures rely on (see README.md in this folder):
+//   fact_claim[reported_date_key] -> dim_date[date_key]   active
+//   fact_claim[closed_date_key]   -> dim_date[date_key]   inactive, used through USERELATIONSHIP
+
+DEFINE
+    // Volume
+
+    MEASURE fact_claim[Claims] = COUNTROWS ( fact_claim )
+
+    MEASURE fact_claim[Open Claims] =
+        CALCULATE ( [Claims], fact_claim[is_open] = TRUE () )
+
+    // Claims closed, denied or withdrawn, counted in the period they were closed in.
+    MEASURE fact_claim[Claims Closed] =
+        CALCULATE (
+            [Claims],
+            NOT ISBLANK ( fact_claim[closed_date_key] ),
+            USERELATIONSHIP ( fact_claim[closed_date_key], dim_date[date_key] )
+        )
+
+    // The backlog as it stood on the last day of the period in the filter context.
+    MEASURE fact_claim[Open Claims at Period End] =
+        VAR PeriodEnd = MAX ( dim_date[date_key] )
+        RETURN
+            CALCULATE (
+                [Claims],
+                REMOVEFILTERS ( dim_date ),
+                fact_claim[reported_date_key] <= PeriodEnd,
+                ISBLANK ( fact_claim[closed_date_key] )
+                    || fact_claim[closed_date_key] > PeriodEnd
+            )
+
+    MEASURE fact_claim[Claims per Home] =
+        DIVIDE ( [Claims], DISTINCTCOUNT ( fact_claim[home_key] ) )
+
+    // Timeliness
+
+    // Open claims have no days_to_resolution, so they are left out of the average.
+    MEASURE fact_claim[Average Days to Resolution] =
+        AVERAGE ( fact_claim[days_to_resolution] )
+
+    MEASURE fact_claim[Average Days to First Inspection] =
+        AVERAGE ( fact_claim[days_to_first_inspection] )
+
+    MEASURE fact_claim[Claims Resolved within 60 Days %] =
+        DIVIDE (
+            CALCULATE ( [Claims], fact_claim[days_to_resolution] <= 60 ),
+            CALCULATE ( [Claims], NOT ISBLANK ( fact_claim[days_to_resolution] ) )
+        )
+
+    MEASURE fact_claim[Average Age of Open Claims (Days)] =
+        AVERAGEX (
+            FILTER ( fact_claim, fact_claim[is_open] = TRUE () ),
+            DATEDIFF ( RELATED ( dim_date[calendar_date] ), TODAY (), DAY )
+        )
+
+    // Money
+
+    MEASURE fact_claim[Assessed Amount] = SUM ( fact_claim[assessed_amount] )
+
+    MEASURE fact_claim[Payout] = SUM ( fact_claim[paid_amount] )
+
+    MEASURE fact_claim[Average Payout per Paid Claim] =
+        DIVIDE ( [Payout], CALCULATE ( [Claims], fact_claim[payment_count] > 0 ) )
+
+    // How much of the available coverage has been paid out.
+    MEASURE fact_claim[Claim Cap Used %] =
+        DIVIDE ( [Payout], SUM ( fact_claim[claim_cap_amount] ) )
+
+    // Outcomes
+
+    MEASURE fact_claim[Denied Claims] =
+        CALCULATE ( [Claims], fact_claim[status] = "DENIED" )
+
+    MEASURE fact_claim[Denial Rate %] =
+        DIVIDE ( [Denied Claims], CALCULATE ( [Claims], fact_claim[is_open] = FALSE () ) )
+
+    MEASURE fact_claim[Warranted Item Rate %] =
+        DIVIDE ( SUM ( fact_claim[warranted_item_count] ), SUM ( fact_claim[item_count] ) )
+
+    // Builders. Put dim_builder[builder_name] on rows and use [Payout]; these add the comparison.
+
+    MEASURE fact_claim[Payout Share of All Builders %] =
+        DIVIDE ( [Payout], CALCULATE ( [Payout], REMOVEFILTERS ( dim_builder ) ) )
+
+    MEASURE fact_claim[Builder Payout Rank] =
+        IF (
+            HASONEVALUE ( dim_builder[builder_key] ),
+            RANKX ( ALLSELECTED ( dim_builder ), [Payout],, DESC, DENSE )
+        )
+
+    // Workload
+
+    MEASURE fact_claim[Open Claims per Assessor] =
+        DIVIDE (
+            [Open Claims],
+            CALCULATE ( DISTINCTCOUNT ( fact_claim[employee_key] ), fact_claim[is_open] = TRUE () )
+        )
+
+EVALUATE
+SUMMARIZECOLUMNS (
+    dim_builder[builder_name],
+    "Claims", [Claims],
+    "Open Claims", [Open Claims],
+    "Average Days to Resolution", [Average Days to Resolution],
+    "Payout", [Payout],
+    "Payout Share of All Builders %", [Payout Share of All Builders %]
+)
+ORDER BY [Payout] DESC
